@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leave register</title>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f5f4;--card:#fff;--ink:#17251f;--line:#cfd8d3;--green:#1e5a43;--or:#c96a08;--red:#b3261e;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#101713;--card:#19231e;--ink:#e8efeb;--line:#34443c;--green:#2f7d5f;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 "Public Sans",sans-serif;background:var(--bg);color:var(--ink)}
+header{background:var(--green);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+main{max-width:960px;margin:auto;padding:16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:14px;margin-bottom:14px;overflow-x:auto}
+h2{font-size:17px;margin:0 0 10px}
+input,select,button{font:inherit;padding:8px;border:1px solid var(--line);border-radius:4px;background:var(--card);color:var(--ink);max-width:100%}
+button{background:var(--green);color:#fff;border:0;cursor:pointer}header button{border:1px solid #fff8}
+form{display:flex;flex-wrap:wrap;gap:8px;align-items:end}label{display:grid;font-size:13px}
+table{border-collapse:collapse;width:100%}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.stats{display:flex;flex-wrap:wrap;gap:24px}.stats b{display:block;font-size:28px}
+.orange td:first-child{border-left:6px solid var(--or);color:var(--or);font-weight:700}
+.red td:first-child{border-left:6px solid var(--red);color:var(--red);font-weight:700}
+#msg{position:fixed;bottom:12px;left:12px;right:12px;padding:12px;background:var(--ink);color:var(--bg);border-radius:6px}#msg:empty{display:none}
+</style></head><body>
+<header><b>Leave register</b><span id="who"></span></header><main id="app"></main><div id="msg" role="status"></div>
+<script>
+const URL_='https://jgqujzryqbxpvbpanabr.supabase.co/rest/v1/rpc/leave_api',KEY='sb_publishable_Akb2VksqTzWKmCHRKZ2W6A_7CvDBOwK';
+let token=sessionStorage.getItem('lt'),D;
+const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const say=t=>{$('#msg').textContent=t;setTimeout(()=>$('#msg').textContent='',5000)};
+async function api(a,p={}){
+  try{const r=await fetch(URL_,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({a,t:token,p})});
+    const j=await r.json();if(!r.ok)throw 0;
+    if(j.error){say(j.error);if(j.expired)signOut();return null}return j}
+  catch(e){say('Could not save or load. Check the details and your connection.');return null}
+}
+function signOut(){token=null;sessionStorage.removeItem('lt');login()}
+function inp(n,l,t='text',v='',x='required'){return `<label>${l}<input name="${n}" type="${t}" value="${esc(v)}" ${x}></label>`}
+function sel(n,l,list,v){return `<label>${l}<select name="${n}">${list.map(([i,t])=>`<option value="${i}" ${i==v?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`}
+const box=(h,b)=>`<section><h2>${h}</h2>${b}</section>`,form=(a,b,btn)=>`<form data-a="${a}">${b}<button>${btn}</button></form>`;
+const table=(h,rows)=>rows.length?`<table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.join('')}</table>`:'<p>Nothing to show yet.</p>';
+
+function login(){$('#who').innerHTML='';$('#app').innerHTML=box('Sign in',form('login',inp('emp_no','Employee number')+inp('password','Password','password'),'Sign in')+'<p><button id="forgot">Forgot password</button></p>');
+  $('#forgot').onclick=async()=>{const n=$('[name=emp_no]').value;if(!n)return say('Type your employee number first.');if(await api('forgot',{emp_no:n}))say('Request sent. Your admin will give you a temporary password.')}}
+const pwBox=()=>box('Change password',form('change_pw',inp('old','Current password','password')+inp('new','New password (8 or more)','password','','required minlength="8"'),'Change password'));
+const bal=b=>b.total==null?b.used+' used':(b.total-b.used)+' of '+b.total;
+
+async function load(){
+  D=await api('data');if(!D)return;const me=D.me,admin=me.role=='admin';
+  $('#who').innerHTML=esc(me.name)+' <button onclick="api(\'logout\').then(signOut)">Sign out</button>';
+  if(me.must_change)return $('#app').innerHTML='<p>Choose your own password to continue.</p>'+pwBox();
+  const types=D.types.map(t=>[t.id,t.name]),staff=D.users.filter(u=>u.active),name=(l,i)=>esc((l.find(x=>x.id==i)||{}).name);
+  const today=new Date().toLocaleDateString('en-CA');
+  const balances=box(`Days left in ${D.year}`,table(['Employee',...D.types.map(t=>esc(t.name)),admin?'':'Status'],D.users.map(u=>`<tr class="${u.flag}"><td>${esc(u.name)} (${esc(u.emp_no)})${u.active?'':' inactive'}</td>${u.bal.map(b=>`<td>${bal(b)}</td>`).join('')}<td>${admin?`<button data-edit="${u.id}">Edit</button> <button data-reset="${u.id}">Reset password</button>${u.reset?' requested':''}`:({red:'Overdue',orange:'No leave yet'}[u.flag]||'OK')}</td></tr>`)));
+  const history=box('Leave records',table(['Employee','Type','From','To','Days','Status',''],D.entries.map(e=>`<tr><td>${admin?name(D.users,e.user_id):esc(me.name)}</td><td>${name(D.types,e.type_id)}</td><td>${e.start_date}</td><td>${e.end_date}</td><td>${e.days}</td><td>${e.status}</td><td>${admin&&e.status=='pending'?`<button data-ok="${e.id}">Approve</button> `:''}${admin&&e.status!='rejected'?`<button data-no="${e.id}">${e.status=='pending'?'Reject':'Cancel'}</button>`:''}</td></tr>`)));
+  const leaveFields=sel('type_id','Leave type',types)+inp('start','From','date')+inp('end','To','date')+inp('note','Note','text','','');
+  if(!admin){$('#app').innerHTML=balances+box('Apply for leave',form('request',leaveFields,'Send request'))+history+pwBox();return}
+  const count=f=>staff.filter(f).length,appr=D.entries.filter(e=>e.status=='approved');
+  const stats=[['Employees',staff.length],['On leave today',appr.filter(e=>e.start_date<=today&&e.end_date>=today).length],['Pending requests',D.entries.filter(e=>e.status=='pending').length],['Password resets',count(u=>u.reset)],['No leave this year',count(u=>u.flag=='orange')],['Overdue',count(u=>u.flag=='red')],
+    ...D.types.map(t=>[esc(t.name)+' days taken',appr.filter(e=>e.type_id==t.id&&e.start_date.startsWith(D.year)).reduce((a,e)=>a+e.days,0)])];
+  const people=staff.map(u=>[u.id,u.name+' ('+u.emp_no+')']);
+  $('#app').innerHTML=box('Dashboard',`<div class="stats">${stats.map(([l,v])=>`<div><b>${v}</b>${l}</div>`).join('')}</div>`)+balances
+    +box('<span id="et">Register employee</span>',`<div id="ef">${empForm()}</div>`)
+    +(people.length?box('Record approved leave',form('add_leave',sel('user_id','Employee',people)+leaveFields,'Record leave'))
+    +box('Assign days for this year',form('assign',sel('user_id','Employee',people)+sel('type_id','Leave type',types)+inp('days','Days','number','','required min="0"'),'Assign days')):'')
+    +box('Create or change a leave type',form('save_type',inp('name','Name')+inp('days','Days a year (blank = no limit)','number','','min="0"'),'Save leave type'))
+    +history+pwBox();
+}
+function empForm(u){return form('save_emp',(u?`<input type="hidden" name="id" value="${u.id}">`:'')+inp('emp_no','Employee number','text',u?.emp_no)+inp('name','Full name','text',u?.name)+inp('dept','Department','text',u?.dept,'')+inp('start_date','Start date','date',u?.start_date)+(u?sel('active','Active',[['true','Yes'],['false','No']],String(u.active)):inp('password','Temporary password','text','','required minlength="8"')),u?'Save changes':'Register employee')}
+
+document.addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.target,a=f.dataset.a,p=Object.fromEntries(new FormData(f));
+  const r=await api(a,p);if(!r)return;
+  if(a=='login'){token=r.token;sessionStorage.setItem('lt',token)}else say('Saved.');load()});
+document.addEventListener('click',async ev=>{const d=ev.target.dataset;
+  if(d.edit){$('#et').textContent='Edit employee';$('#ef').innerHTML=empForm(D.users.find(u=>u.id==d.edit));$('#ef').scrollIntoView()}
+  if(d.reset){const pw=prompt('New temporary password (8 or more characters)');if(pw&&await api('reset_pw',{id:d.reset,password:pw})){say('Password reset.');load()}}
+  if((d.ok||d.no)&&await api('decide',{id:d.ok||d.no,status:d.ok?'approved':'rejected'}))load()});
+token?load():login();
+</script></body></html>
